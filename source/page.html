@@ -16,6 +16,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#eef0f1,#15181b);--pan:light-dark(#ffffff,#1d2125);--ink:light-dark(#1b1e21,#e7eaec);--mut:light-dark(#5d656c,#9aa4ab);--line:light-dark(#d6dbde,#30363b);--acc:#ff5a3c;--accink:#fff;--sel:light-dark(#fff1ed,#3a2621)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
 h1{font-size:clamp(28px,3.4vw,40px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
 h2{font-size:15px;margin:18px 0 8px;font-stretch:80%;font-weight:700;color:var(--mut)}
@@ -68,6 +69,8 @@ select,.num{min-height:40px;border:1px solid var(--line);border-radius:8px;backg
 fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;margin:10px 0 0}
 legend{font-weight:700;font-size:15px;padding:0 4px}
 .band{padding:clamp(20px,3vw,40px) max(3vw,14px);border-top:1px solid var(--line);background:var(--pan)}
+.howh{font-size:22px;margin:0 0 10px;color:var(--ink);font-stretch:100%}
+.how{max-width:1000px;margin:0 0 30px;padding-left:22px;display:grid;gap:8px}.how li{color:var(--mut);font-size:16px}.how li b{color:var(--ink)}
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 30px;max-width:1240px}
 .cols h3{margin:0 0 6px;font-size:18px}.cols p,.cols li{margin:0 0 8px;color:var(--mut);font-size:15.5px}.cols ol{padding-left:20px;margin:0}
 a{color:inherit;text-underline-offset:3px}
@@ -78,7 +81,7 @@ a{color:inherit;text-underline-offset:3px}
 </head>
 <body>
 <header class="top">
- <div><h1>Exploded map layers</h1><p>Split a map into layers, stack them as an exploded axonometric, then download it whole, layer by layer, or ready for the laser cutter.</p></div>
+ <div><h1>Exploded map layers</h1><p>Split a map into layers, stack them as an exploded axonometric, then download it whole, layer by layer, or ready for the laser cutter. <a href="#how">How to use it</a></p></div>
  <div class="src">
   <button class="btn" id="bSample" type="button">Sample: Barcelona</button>
   <label class="fbtn">Open map file<input type="file" id="fMap" accept=".osm,.xml,.geojson,.json"></label>
@@ -132,7 +135,16 @@ a{color:inherit;text-underline-offset:3px}
   <p class="note" id="dlNote"></p>
  </aside>
 </main>
-<section class="band">
+<section class="band" id="how">
+ <h2 class="howh">How to use it</h2>
+ <ol class="how">
+  <li><b>Pick a map.</b> Press <b>Sample: Barcelona</b> to try it, <b>Open map file</b> for your own place (see below for how to get one), or <b>Open image</b> for a coloured map picture.</li>
+  <li><b>Choose your sheets.</b> In the list on the right, untick sheets you don't want, click a colour square to change a colour, use the arrows to move a sheet up or down, and &#8615; to merge it into the one below. You can click a name to rename it.</li>
+  <li><b>Set the view.</b> Rotate turns the stack, Tilt makes it flatter or steeper, Spacing pulls the sheets apart. Pick square or circle sheets, and switch frames, guide lines and names on or off.</li>
+  <li><b>Add your own lines.</b> Click a sheet in the list, type a label if you want one, press <b>Draw line</b>, then click points on that sheet. Double-click to finish, Esc to cancel. Undo (or Ctrl+Z) takes back any step.</li>
+  <li><b>Download.</b> <b>Whole diagram</b> gives one SVG or PNG. <b>Each layer separately</b> gives a zip with every sheet as its own file, ready for Illustrator or Photoshop. <b>Laser files</b> gives one SVG and DXF per sheet for your laser bed.</li>
+  <li><b>Cut and stack (optional).</b> In xTool Creative Space set red lines to Cut and blue to Score. File 01 is the bottom sheet. Put spacers between the sheets and a dowel through the alignment holes so they line up.</li>
+ </ol>
  <div class="cols">
   <div><h3>Your own place, anywhere</h3><ol><li>Go to <a href="https://www.openstreetmap.org/export">openstreetmap.org/export</a> and find the place.</li><li>Click <b>Manually select a different area</b> and drag a box around it, roughly a neighbourhood.</li><li>Click <b>Export</b>, then open the saved <b>.osm</b> file here with Open map file.</li></ol><p>GeoJSON from overpass-turbo works too. Map data © OpenStreetMap contributors.</p></div>
   <div><h3>From an image</h3><p>Open a flat-coloured map or plan. Each colour becomes its own sheet, and the original image sits at the bottom. Use more or fewer colours with the slider, untick the background, and merge sheets with the merge button.</p><p>Image layers are pictures, so on a laser they engrave rather than cut.</p></div>
