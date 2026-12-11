@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exploded map layers</title>
+<meta name="claude:search" content="A tool that splits a map into layers (buildings, streets, roads, water, land use) or splits an uploaded map image by colour, then stacks the layers as an exploded axonometric diagram like an architecture site analysis. Rotate, tilt and space the sheets, recolour, reorder, draw your own lines on any sheet, then download the whole diagram, each layer separately, or laser-cut files in SVG and DXF sized for a laser bed. Looks like a drafting plate on white paper.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, precise drafting room.
+   IDEA: an architect's exploded axonometric plate on white paper.
+   PICTURE: the live exploded stack itself, large, at the top.
+   COLOUR and TYPE: white paper and graphite ink, one coral accent for "your lines"; Archivo, narrow for labels.
+   LAYOUT: plate left, control panel right; panel drops below on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#eef0f1,#15181b);--pan:light-dark(#ffffff,#1d2125);--ink:light-dark(#1b1e21,#e7eaec);--mut:light-dark(#5d656c,#9aa4ab);--line:light-dark(#d6dbde,#30363b);--acc:#ff5a3c;--accink:#fff;--sel:light-dark(#fff1ed,#3a2621)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(28px,3.4vw,40px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:15px;margin:18px 0 8px;font-stretch:80%;font-weight:700;color:var(--mut)}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:18px max(3vw,14px) 12px}
+.top p{margin:6px 0 0;color:var(--mut);max-width:62ch}
+.src{display:flex;flex-wrap:wrap;gap:8px}
+button,select,input,.fbtn{font:inherit;color:inherit}
+.btn,.fbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--pan);cursor:pointer;font-size:15px;font-weight:600}
+.btn:hover,.fbtn:hover{border-color:var(--mut)}.btn:focus-visible,.fbtn:focus-within,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn.pri{background:var(--ink);color:var(--pan);border-color:var(--ink)}.btn.on{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.fbtn input{position:absolute;width:1px;height:1px;opacity:0}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;padding:0 max(3vw,14px) 18px;align-items:start}
+.stage{position:relative;height:clamp(420px,calc(100vh - 150px),900px);background:#fff;border-radius:14px;border:1px solid var(--line);overflow:hidden;touch-action:manipulation}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.stage.draw{cursor:crosshair}
+.msg{position:absolute;left:12px;bottom:12px;right:12px;pointer-events:none;display:flex;justify-content:center}
+.msg span{background:rgba(27,30,33,.88);color:#fff;border-radius:9px;padding:7px 12px;font-size:14px;max-width:560px;text-align:center}
+.msg span:empty{display:none}
+.src-name{position:absolute;left:14px;top:12px;font-stretch:80%;font-weight:600;color:#5d656c;font-size:14px;pointer-events:none}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:4px 14px 16px;max-height:calc(100vh - 24px);overflow:auto;position:sticky;top:12px}
+ol.lay{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+ol.lay li{display:grid;grid-template-columns:28px 30px minmax(0,1fr) auto;gap:6px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+ol.lay li.sel{background:var(--sel);box-shadow:inset 3px 0 0 var(--acc)}
+ol.lay li.off .nm{opacity:.5}
+.lay input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink);margin:0}
+.lay input[type=color]{width:28px;height:28px;border:1px solid var(--line);border-radius:6px;padding:0;background:none;cursor:pointer}
+.multi{width:28px;height:28px;border-radius:6px;background:conic-gradient(#f2e35e 0 25%,#f29b93 0 45%,#7cc0ee 0 65%,#a5d47a 0 85%,#bda7d8 0);border:1px solid var(--line)}
+.nm{border:0;background:transparent;font-size:15px;font-weight:600;padding:6px 4px;border-radius:6px;width:100%}
+.nm:hover{background:var(--bg)}
+.li-b{display:flex;gap:2px}
+.li-b button{width:30px;height:32px;border:0;background:transparent;border-radius:6px;cursor:pointer;color:var(--mut);font-size:14px}
+.li-b button:hover{background:var(--bg);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.ctl{display:grid;grid-template-columns:92px minmax(0,1fr) 44px;gap:8px;align-items:center;margin:4px 0;font-size:15px}
+.ctl output{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums;font-size:14px}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.chk{display:flex;gap:7px;align-items:center;font-size:15px;min-height:34px}
+.chk input{width:18px;height:18px;accent-color:var(--ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:8px 14px;min-height:40px;cursor:pointer;font-size:15px}
+.seg button.on{background:var(--ink);color:var(--pan)}
+select,.num{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--pan);padding:6px 8px;font-size:16px}
+.num{width:84px}
+.txt{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--pan);padding:6px 10px;font-size:16px;width:100%}
+.note{font-size:14px;color:var(--mut);margin:6px 0}
+.dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dl .btn{justify-content:center}
+.dl .wide{grid-column:1/-1}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;margin:10px 0 0}
+legend{font-weight:700;font-size:15px;padding:0 4px}
+.band{padding:clamp(20px,3vw,40px) max(3vw,14px);border-top:1px solid var(--line);background:var(--pan)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 30px;max-width:1240px}
+.cols h3{margin:0 0 6px;font-size:18px}.cols p,.cols li{margin:0 0 8px;color:var(--mut);font-size:15.5px}.cols ol{padding-left:20px;margin:0}
+a{color:inherit;text-underline-offset:3px}
+@media(max-width:980px){.work{grid-template-columns:minmax(0,1fr)}.panel{position:static;max-height:none}.stage{height:min(64vh,560px)}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top{align-items:start}.src .btn,.src .fbtn{flex:1 1 auto;justify-content:center}.dl{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.stage svg g.sheet{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+ <div><h1>Exploded map layers</h1><p>Split a map into layers, stack them as an exploded axonometric, then download it whole, layer by layer, or ready for the laser cutter.</p></div>
+ <div class="src">
+  <button class="btn" id="bSample" type="button">Sample: Barcelona</button>
+  <label class="fbtn">Open map file<input type="file" id="fMap" accept=".osm,.xml,.geojson,.json"></label>
+  <label class="fbtn">Open image<input type="file" id="fImg" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+  <button class="btn pri" id="appbtn" type="button" hidden>Install as app</button>
+ </div>
+</header>
+<main class="work">
+ <section class="stage" id="stage" aria-label="Exploded axonometric view of the layers">
+  <div id="plate"></div>
+  <div class="src-name" id="srcName"></div>
+  <div class="msg"><span id="msg" role="status"></span></div>
+ </section>
+ <aside class="panel">
+  <h2>Layers, top to bottom</h2>
+  <ol class="lay" id="lay"></ol>
+  <div class="row"><button class="btn" id="bAdd" type="button">Add empty sheet</button><button class="btn" id="bUndo" type="button" disabled>Undo</button></div>
+  <div id="imgCtl" hidden>
+   <div class="ctl"><label for="kcol">Colours</label><input type="range" id="kcol" min="2" max="12" step="1" value="6"><output id="okcol">6</output></div>
+   <p class="note">How many colour layers to split the image into. Untick the background.</p>
+  </div>
+  <h2>View</h2>
+  <div class="ctl"><label for="rot">Rotate</label><input type="range" id="rot" min="0" max="90" step="1"><output id="orot"></output></div>
+  <div class="ctl"><label for="tilt">Tilt</label><input type="range" id="tilt" min="0.25" max="0.85" step="0.01"><output id="otilt"></output></div>
+  <div class="ctl"><label for="gap">Spacing</label><input type="range" id="gap" min="0.15" max="1.6" step="0.01"><output id="ogap"></output></div>
+  <div class="row"><span class="seg" id="shape"><button type="button" data-s="square">Square</button><button type="button" data-s="circle">Circle</button></span></div>
+  <div class="row">
+   <label class="chk"><input type="checkbox" id="cFrames">Frames</label>
+   <label class="chk"><input type="checkbox" id="cGuides">Guide lines</label>
+   <label class="chk"><input type="checkbox" id="cNames">Names</label>
+   <label class="chk"><input type="checkbox" id="cPaper">White sheets</label>
+  </div>
+  <h2>Draw on a sheet</h2>
+  <div class="row"><button class="btn" id="bDraw" type="button">Draw line</button><input type="color" id="dCol" value="#ff5a3c" aria-label="Line colour" style="width:44px;height:44px;border:1px solid var(--line);border-radius:10px;padding:2px;background:none"><select id="dW" aria-label="Line width"><option value="3">Thin</option><option value="7" selected>Medium</option><option value="14">Thick</option></select></div>
+  <input class="txt" id="dLab" placeholder="Label for the line, like civic spine" aria-label="Label for the line">
+  <p class="note" id="drawNote">Pick a sheet in the list, press Draw line, then click points on that sheet. Double-click or press Enter to finish, Esc to cancel.</p>
+  <h2>Download</h2>
+  <div class="dl">
+   <button class="btn pri" id="xSvg" type="button">Whole diagram SVG</button>
+   <button class="btn pri" id="xPng" type="button">Whole diagram PNG</button>
+   <button class="btn wide" id="xSep" type="button">Each layer separately (.zip)</button>
+  </div>
+  <fieldset><legend>Laser cutting</legend>
+   <div class="row"><label for="bed">Bed</label><select id="bed"><option value="m1">xTool M1, 385 × 300 mm</option><option value="f1">xTool F1, 115 × 115 mm</option><option value="s1">xTool S1, 498 × 319 mm</option><option value="p2">xTool P2, 600 × 308 mm</option><option value="custom">Custom size</option></select></div>
+   <div class="row" id="custom" hidden><input class="num" id="bw" type="number" min="20" max="2000" value="300" aria-label="Width in mm"> × <input class="num" id="bh" type="number" min="20" max="2000" value="300" aria-label="Height in mm"> mm</div>
+   <div class="row"><label for="margin">Margin</label><input class="num" id="margin" type="number" min="0" max="50" value="10"> mm <label class="chk"><input type="checkbox" id="holes" checked>Alignment holes</label></div>
+   <button class="btn wide" id="xLaser" type="button" style="width:100%;justify-content:center">Laser files, SVG + DXF (.zip)</button>
+   <p class="note">Red = cut (sheet outline, holes). Blue = score or engrave. One file per layer, all the same size so they stack.</p>
+  </fieldset>
+  <div class="row"><button class="btn" id="xCopy" type="button">Copy SVG</button></div>
+  <p class="note" id="dlNote"></p>
+ </aside>
+</main>
+<section class="band">
+ <div class="cols">
+  <div><h3>Your own place, anywhere</h3><ol><li>Go to <a href="https://www.openstreetmap.org/export">openstreetmap.org/export</a> and find the place.</li><li>Click <b>Manually select a different area</b> and drag a box around it, roughly a neighbourhood.</li><li>Click <b>Export</b>, then open the saved <b>.osm</b> file here with Open map file.</li></ol><p>GeoJSON from overpass-turbo works too. Map data © OpenStreetMap contributors.</p></div>
+  <div><h3>From an image</h3><p>Open a flat-coloured map or plan. Each colour becomes its own sheet, and the original image sits at the bottom. Use more or fewer colours with the slider, untick the background, and merge sheets with the merge button.</p><p>Image layers are pictures, so on a laser they engrave rather than cut.</p></div>
+  <div><h3>Building a model</h3><p>Cut each layer, then stack them with spacers in between. The alignment holes are in the same place on every sheet: push a dowel through them and the layers line up exactly. Clear acrylic on top lets you see the layers below.</p><p>In xTool Creative Space set the red lines to Cut and the blue to Score. LightBurn splits them by colour for you.</p></div>
+ </div>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const SAMPLE=/*SAMPLE*/;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"layer";
+let half=[500,500],layers=[],selId=null,uid=0,srcName="",IMG=null,hist=[],drawing=null,DL=null;
+const V={rot:30,tilt:.5,gap:.7,shape:"square",frames:1,guides:1,names:1,paper:0};
+try{Object.assign(V,JSON.parse(localStorage.getItem("axo-view")||"{}"))}catch(e){}
+const saveV=()=>{try{localStorage.setItem("axo-view",JSON.stringify(V))}catch(e){}};
+let msgT=0;const msg=(t,ms=3500)=>{$("#msg").textContent=t;clearTimeout(msgT);if(ms)msgT=setTimeout(()=>$("#msg").textContent="",ms)};
+
+/* ---------- map data ---------- */
+const SET=a=>new Set(a.split(" "));
+const MAJOR=SET("motorway trunk primary secondary motorway_link trunk_link primary_link secondary_link"),MINOR=SET("tertiary tertiary_link residential unclassified living_street service pedestrian road"),PATHS=SET("footway path cycleway steps bridleway"),RAIL=SET("rail light_rail tram narrow_gauge monorail"),WL=SET("river stream canal drain ditch"),GLU=SET("grass forest meadow recreation_ground village_green orchard vineyard cemetery allotments"),GLE=SET("park garden playground pitch nature_reserve golf_course common"),GNA=SET("wood scrub grassland heath");
+const LU={residential:"res",commercial:"com",retail:"com",industrial:"ind",railway:"ind",education:"civ",institutional:"civ",religious:"civ",military:"ind",construction:"ind"},AM={school:"civ",university:"civ",college:"civ",hospital:"civ",kindergarten:"civ"};
+function classify(t,closed){
+ if(t.building&&t.building!="no"&&closed)return["bld","a"];
+ const h=t.highway;if(MAJOR.has(h))return["road","l"];if(MINOR.has(h))return["street","l"];if(PATHS.has(h))return["path","l"];
+ if(RAIL.has(t.railway)&&t.tunnel!="yes")return["rail","l"];
+ const w=t.waterway;if(WL.has(w)&&t.tunnel!="yes"&&t.tunnel!="culvert")return["water","l"];
+ if(!closed)return null;
+ if(t.natural=="water"||w=="riverbank"||t.landuse=="reservoir"||t.landuse=="basin")return["water","a"];
+ if(GLU.has(t.landuse)||GLE.has(t.leisure)||GNA.has(t.natural))return["green","a"];
+ if(LU[t.landuse])return["lu:"+LU[t.landuse],"a"];if(AM[t.amenity])return["lu:"+AM[t.amenity],"a"];return null}
+function rdp(p,e){if(p.length<3)return p;const a=p[0],b=p[p.length-1],dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1e-9;let dm=0,ix=0;
+ for(let i=1;i<p.length-1;i++){const d=Math.abs(dy*p[i][0]-dx*p[i][1]+b[0]*a[1]-b[1]*a[0])/n;if(d>dm){dm=d;ix=i}}
+ return dm>e?rdp(p.slice(0,ix+1),e).slice(0,-1).concat(rdp(p.slice(ix),e)):[a,b]}
+function mkFeat(c,xy){
+ if(c[1]=="a"){const l=xy.length-1;if(l>0&&xy[0][0]==xy[l][0]&&xy[0][1]==xy[l][1])xy=xy.slice(0,-1);const h=xy.length>>1;xy=rdp(xy.slice(0,h+1),.6).slice(0,-1).concat(rdp(xy.slice(h).concat([xy[0]]),.6).slice(0,-1));if(xy.length<3)return null}
+ else{xy=rdp(xy,.6);if(xy.length<2)return null}
+ return[c[0],c[1],xy.flatMap(q=>[Math.round(q[0]),Math.round(q[1])])]}
+function projector(s,w,n,e){const lat0=(s+n)/2,lon0=(w+e)/2,kx=111320*Math.cos(lat0*Math.PI/180),ky=110540;return{P:(lon,lat)=>[(lon-lon0)*kx,(lat0-lat)*ky],half:[Math.round((e-w)*kx/2),Math.round((n-s)*ky/2)]}}
+function parseOSM(txt){
+ const doc=new DOMParser().parseFromString(txt,"application/xml");if(doc.querySelector("parsererror")||!doc.querySelector("osm"))throw Error("That doesn't look like an OpenStreetMap .osm file.");
+ const nodes=new Map();let s=90,w=180,n=-90,e=-180;
+ for(const nd of doc.getElementsByTagName("node")){const lo=+nd.getAttribute("lon"),la=+nd.getAttribute("lat");nodes.set(nd.getAttribute("id"),[lo,la]);if(lo<w)w=lo;if(lo>e)e=lo;if(la<s)s=la;if(la>n)n=la}
+ const bd=doc.querySelector("bounds");if(bd){s=+bd.getAttribute("minlat");w=+bd.getAttribute("minlon");n=+bd.getAttribute("maxlat");e=+bd.getAttribute("maxlon")}
+ if(!nodes.size)throw Error("This map file has no map data in it.");
+ const pr=projector(s,w,n,e),tags=el=>{const t={};for(const g of el.getElementsByTagName("tag"))t[g.getAttribute("k")]=g.getAttribute("v");return t};
+ const ways=new Map(),f=[];
+ for(const wy of doc.getElementsByTagName("way"))ways.set(wy.getAttribute("id"),[[...wy.getElementsByTagName("nd")].map(x=>x.getAttribute("ref")),tags(wy)]);
+ const add=(refs,t,force)=>{const pts=refs.map(r=>nodes.get(r)).filter(Boolean);if(pts.length<2)return;const c=classify(t,force||refs[0]==refs[refs.length-1]);if(!c)return;const ft=mkFeat(c,pts.map(p=>pr.P(p[0],p[1])));if(ft)f.push(ft)};
+ for(const r of doc.getElementsByTagName("relation")){const t=tags(r);if(t.type!="multipolygon")continue;
+  for(const m of r.getElementsByTagName("member"))if(m.getAttribute("type")=="way"&&(m.getAttribute("role")||"outer")=="outer"){const wy=ways.get(m.getAttribute("ref"));if(wy&&wy[0].length>3&&wy[0][0]==wy[0][wy[0].length-1])add(wy[0],t,true)}}
+ for(const [,[refs,t]] of ways)if(Object.keys(t).length)add(refs,t);
+ return{half:pr.half,f}}
+function parseGeo(txt){const g=JSON.parse(txt),fs=g.type=="FeatureCollection"?g.features:g.type=="Feature"?[g]:[];if(!fs||!fs.length)throw Error("No map features found in this file.");
+ let s=90,w=180,n=-90,e=-180;const walk=c=>{if(typeof c[0]=="number"){if(c[0]<w)w=c[0];if(c[0]>e)e=c[0];if(c[1]<s)s=c[1];if(c[1]>n)n=c[1]}else c.forEach(walk)};
+ fs.forEach(x=>x&&x.geometry&&x.geometry.coordinates&&walk(x.geometry.coordinates));
+ const pr=projector(s,w,n,e),f=[];
+ for(const x of fs){const gm=x&&x.geometry;if(!gm)continue;const p=x.properties||{},t=p.tags&&typeof p.tags=="object"?{...p,...p.tags}:p;
+  const parts=gm.type=="LineString"?[[gm.coordinates,0]]:gm.type=="MultiLineString"?gm.coordinates.map(c=>[c,0]):gm.type=="Polygon"?[[gm.coordinates[0],1]]:gm.type=="MultiPolygon"?gm.coordinates.map(c=>[c[0],1]):[];
+  for(const [c,cl] of parts){if(!c||c.length<2)continue;const k=classify(t,!!cl||(c.length>3&&c[0][0]==c[c.length-1][0]&&c[0][1]==c[c.length-1][1]));if(!k)continue;const ft=mkFeat(k,c.map(q=>pr.P(q[0],q[1])));if(ft)f.push(ft)}}
+ return{half:pr.half,f}}
+const pth=arr=>arr.map(([,k,p])=>{let s="M"+p[0]+" "+p[1];for(let i=2;i<p.length;i+=2)s+="L"+p[i]+" "+p[i+1];return k=="a"?s+"Z":s}).join("");
+const LUC={res:"#f2e35e",com:"#f29b93",ind:"#bda7d8",civ:"#7cc0ee",green:"#a5d47a"};
+const ideas=()=>({id:++uid,name:"Your lines",col:"#ff5a3c",parts:[],on:1,draws:[],kind:"draw"});
+function mapLayers(d,name){
+ half=d.half;const f=d.f,of=c=>f.filter(x=>x[0]==c),L=[];
+ const P=(arr,st)=>({d:pth(arr),n:arr.length,feats:arr,...st});
+ const add=(nm,col,parts,o={})=>{parts=parts.filter(p=>p.n);if(parts.length)L.push({id:++uid,name:nm,col,parts,on:1,draws:[],kind:"vec",...o})};
+ const bld=of("bld");
+ add("Base plan","#c4c9cc",[P(bld,{fill:1})]);
+ add("Land use",null,["res","com","ind","civ"].map(k=>P(of("lu:"+k),{fill:1,c:LUC[k]})).concat([P(of("green"),{fill:1,c:LUC.green})]),{multi:1});
+ add("Buildings","#202326",[P(bld,{fill:1})]);
+ add("Streets","#2b2e31",[P(of("street"),{w:1.1}),P(of("path"),{w:.6,dash:2})]);
+ add("Main roads","#d62f3c",[P(of("road"),{w:3})]);
+ add("Water","#3aa1d4",[P(f.filter(x=>x[0]=="water"&&x[1]=="a"),{fill:1}),P(f.filter(x=>x[0]=="water"&&x[1]=="l"),{w:1.8})]);
+ add("Rail","#6a4c9c",[P(of("rail"),{w:1.6,dash:6})]);
+ if(L.length<2)throw Error("Couldn't find buildings, streets or land use in that area. Try a bigger box.");
+ L.push(ideas());layers=L;selId=L[L.length-1].id;srcName=name;IMG=null;hist=[];$("#imgCtl").hidden=true}
+
+/* ---------- image split ---------- */
+const near=(C,r,g,b)=>{let bi=0,bd=1e18;for(let j=0;j<C.length;j++){const c=C[j],d=(r-c[0])**2+(g-c[1])**2+(b-c[2])**2;if(d<bd){bd=d;bi=j}}return bi};
+function kmeans(d,K){const n=d.length/4,step=Math.max(1,Math.floor(n/8000)),sm=[];for(let i=0;i<n;i+=step)if(d[i*4+3]>20)sm.push([d[i*4],d[i*4+1],d[i*4+2]]);
+ if(!sm.length)throw Error("The image looks empty.");
+ let C=[sm[0].slice()];const md=sm.map(p=>(p[0]-C[0][0])**2+(p[1]-C[0][1])**2+(p[2]-C[0][2])**2);
+ while(C.length<K){let bi=0;for(let i=1;i<sm.length;i++)if(md[i]>md[bi])bi=i;if(md[bi]<30)break;const c=sm[bi].slice();C.push(c);for(let i=0;i<sm.length;i++){const p=sm[i],dd=(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2;if(dd<md[i])md[i]=dd}}
+ for(let it=0;it<12;it++){const S=C.map(()=>[0,0,0,0]);for(const p of sm){const j=near(C,p[0],p[1],p[2]);S[j][0]+=p[0];S[j][1]+=p[1];S[j][2]+=p[2];S[j][3]++}C=C.map((c,j)=>S[j][3]?[S[j][0]/S[j][3],S[j][1]/S[j][3],S[j][2]/S[j][3]]:c)}
+ const lab=new Uint8Array(n),cnt=new Array(C.length).fill(0);
+ for(let i=0;i<n;i++){if(d[i*4+3]<=20){lab[i]=255;continue}const j=near(C,d[i*4],d[i*4+1],d[i*4+2]);lab[i]=j;cnt[j]++}
+ return{C,lab,cnt}}
+const hex=c=>"#"+c.map(v=>Math.round(v).toString(16).padStart(2,"0")).join("");
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function cname(c){const [r,g,b]=c.map(v=>v/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,s=mx==mn?0:(mx-mn)/(1-Math.abs(2*l-1));
+ if(l>.9)return"White";if(l<.14)return"Black";if(s<.16)return l>.6?"Light grey":"Grey";
+ let h=mx==r?((g-b)/(mx-mn))%6:mx==g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h=(h*60+360)%360;
+ const nm=h<15?"Red":h<40?"Orange":h<68?"Yellow":h<150?"Green":h<190?"Teal":h<250?"Blue":h<290?"Purple":h<335?"Pink":"Red";
+ return(l>.72?"Light ":l<.32?"Dark ":"")+nm.toLowerCase().replace(/^./,m=>l>.72||l<.32?m:m.toUpperCase())}
+function maskURL(m,col,w,h){const cv=document.createElement("canvas");cv.width=w;cv.height=h;const x=cv.getContext("2d"),id=x.createImageData(w,h),[r,g,b]=rgb(col);
+ for(let i=0;i<w*h;i++)if(m[i]){id.data[i*4]=r;id.data[i*4+1]=g;id.data[i*4+2]=b;id.data[i*4+3]=255}x.putImageData(id,0,0);return cv.toDataURL("image/png")}
+async function openImage(file){const url=URL.createObjectURL(file),img=new Image();
+ try{await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url})}catch(e){URL.revokeObjectURL(url);throw Error("Couldn't read that image. Try a PNG or JPEG.")}
+ const sc=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.max(1,Math.round(img.naturalWidth*sc)),h=Math.max(1,Math.round(img.naturalHeight*sc));
+ const cv=document.createElement("canvas");cv.width=w;cv.height=h;const cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,w,h);cx.drawImage(img,0,0,w,h);URL.revokeObjectURL(url);
+ IMG={w,h,data:cx.getImageData(0,0,w,h).data,orig:cv.toDataURL("image/jpeg",.9)};srcName=file.name;splitImage();hist=[]}
+function splitImage(){const {w,h,data}=IMG,K=+$("#kcol").value,{C,lab,cnt}=kmeans(data,K);half=[w/2,h/2];
+ const order=[...C.keys()].filter(j=>cnt[j]).sort((a,b)=>cnt[b]-cnt[a]);
+ const lum=c=>(.2126*c[0]+.7152*c[1]+.0722*c[2])/255,bg=order.find(j=>lum(C[j])>.86);
+ const L=[{id:++uid,name:"Original image",kind:"img",url:IMG.orig,on:1,draws:[],parts:[],col:null}];
+ for(const j of order){const m=new Uint8Array(w*h);for(let i=0;i<w*h;i++)if(lab[i]==j)m[i]=1;const col=hex(C[j]);
+  L.push({id:++uid,name:(j===bg?"Background, ":"")+cname(C[j]),kind:"img",mask:m,col,url:maskURL(m,col,w,h),on:j===bg?0:1,draws:[],parts:[],cnt:cnt[j]})}
+ const seen={};for(const l of L){seen[l.name]=(seen[l.name]||0)+1;if(seen[l.name]>1)l.name+=" "+seen[l.name]}
+ L.push(ideas());layers=L;selId=L[L.length-1].id;$("#imgCtl").hidden=false;$("#okcol").textContent=K}
+
+/* ---------- drawing the plate ---------- */
+function geom(){const vis=layers.filter(l=>l.on),n=Math.max(1,vis.length),t=V.rot*Math.PI/180,k=V.tilt,a=Math.cos(t),b=k*Math.sin(t),c=-Math.sin(t),d=k*Math.cos(t);
+ const R=Math.min(half[0],half[1]),ring=V.shape=="circle"?Array.from({length:96},(_,i)=>[R*Math.cos(i/96*2*Math.PI),R*Math.sin(i/96*2*Math.PI)]):[[-half[0],-half[1]],[half[0],-half[1]],[half[0],half[1]],[-half[0],half[1]]];
+ const pr=q=>[a*q[0]+c*q[1],b*q[0]+d*q[1]],pts=ring.map(pr),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),gap=V.gap*Math.max(half[0],half[1]);
+ const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys)-(n-1)*gap,y1=Math.max(...ys),wid=x1-x0,lab=V.names?wid*.42:0,pad=wid*.05;
+ return{vis,n,m:[a,b,c,d],ring,pts,gap,x1,R,vb:[x0-pad,y0-pad,wid+lab+pad*2,y1-y0+pad*2]}}
+function drawSVG(dr,U){if(dr.pts.length<1)return"";const p=dr.pts.map(q=>q[0].toFixed(1)+","+q[1].toFixed(1)).join(" ");
+ let s=dr.pts.length>1?`<polyline points="${p}" fill="none" stroke="${dr.col}" stroke-width="${dr.w*U}" stroke-linecap="round" stroke-linejoin="round" opacity="${dr.temp?.7:1}"/>`:"";
+ if(dr.temp)s+=dr.pts.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="${5*U}" fill="${dr.col}"/>`).join("");
+ if(dr.label){const q=dr.pts[0];s+=`<text x="${q[0]}" y="${q[1]+30*U}" font-size="${17*U}" font-weight="600" fill="${dr.col}">${esc(dr.label)}</text>`}return s}
+function planInner(l,U){let s="";
+ if(l.kind=="img")s+=`<image href="${l.url}" x="${-half[0]}" y="${-half[1]}" width="${2*half[0]}" height="${2*half[1]}" preserveAspectRatio="none"/>`;
+ if(l.url2)s+=`<image href="${l.url2}" x="${-half[0]}" y="${-half[1]}" width="${2*half[0]}" height="${2*half[1]}" preserveAspectRatio="none"/>`;
+ for(const p of l.parts){const c=p.c||l.col;s+=p.fill?`<path d="${p.d}" fill="${c}"/>`:`<path d="${p.d}" fill="none" stroke="${c}" stroke-width="${(p.w*U).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"${p.dash?` stroke-dasharray="${p.dash*U} ${p.dash*1.3*U}"`:""}/>`}
+ for(const d of l.draws)s+=drawSVG(d,U);if(drawing&&drawing.id==l.id)s+=drawSVG(drawing,U);return s}
+function buildSVG(o={}){const g=geom(),[vx,vy,vw,vh]=g.vb,W=o.W||1600,H=Math.round(W*vh/vw),U=o.U||vw/W,R=g.R;
+ const shp=V.shape=="circle"?`<circle r="${R}"`:`<rect x="${-half[0]}" y="${-half[1]}" width="${2*half[0]}" height="${2*half[1]}"`;
+ let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}"${o.stage?"":` width="${W}" height="${H}"`} font-family="Archivo, Arial, sans-serif"><defs><clipPath id="sheetclip" clipPathUnits="userSpaceOnUse">${shp}/></clipPath></defs>`;
+ if(o.bg)s+=`<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#fff"/>`;
+ const gl=[];if(V.guides&&g.vis.length>1){if(V.shape=="circle"){let li=0,ri=0,fi=0;g.pts.forEach((p,i)=>{if(p[0]<g.pts[li][0])li=i;if(p[0]>g.pts[ri][0])ri=i;if(p[1]>g.pts[fi][1])fi=i});gl.push(g.pts[li],g.pts[ri],g.pts[fi])}else gl.push(...g.pts)}
+ const guide=gl.map(p=>`<line x1="${p[0]}" y1="${p[1]}" x2="${p[0]}" y2="${p[1]-(g.vis.length-1)*g.gap}" stroke="#7a8188" stroke-width="${.9*U}" stroke-dasharray="${5*U} ${4*U}"/>`).join("");
+ if(o.only==null)s+=`<g id="guide-lines">${guide}</g>`;
+ g.vis.forEach((l,i)=>{if(o.only!=null&&o.only!==i)return;const sel=o.stage&&l.id==selId;
+  const fr=V.frames||sel?`${shp} fill="none" stroke="${sel?"#ff5a3c":"#4a4f55"}" stroke-width="${(sel?2:1)*U}" stroke-dasharray="${sel?"":`${6*U} ${4*U}`}"/>`:"";
+  s+=`<g id="${o.stage?"s"+l.id:String(i+1).padStart(2,"0")+"-"+slug(l.name)}" transform="translate(0 ${(-i*g.gap).toFixed(2)}) matrix(${g.m.map(v=>v.toFixed(5)).join(" ")} 0 0)">`+(V.paper?`${shp} fill="#fff" fill-opacity=".78"/>`:"")+`<g clip-path="url(#sheetclip)">${planInner(l,U)}</g>${fr}</g>`});
+ if(V.names){let ri=0;g.pts.forEach((p,i)=>{if(p[0]>g.pts[ri][0])ri=i});const a=g.pts[ri];
+  g.vis.forEach((l,i)=>{if(o.only!=null&&o.only!==i)return;const y=a[1]-i*g.gap,x=a[0]+(g.vb[2]*.05);s+=`<line x1="${a[0]+6*U}" y1="${y}" x2="${x-6*U}" y2="${y}" stroke="#9aa1a7" stroke-width="${.8*U}"/><text x="${x}" y="${y+5*U}" font-size="${15*U}" font-weight="600" fill="#1b1e21">${esc(l.name)}</text>`})}
+ return{svg:s+"</svg>",W,H}}
+let rq=0;function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;const st=$("#stage"),g=geom(),[,,vw,vh]=g.vb,sc=Math.min(st.clientWidth/vw,st.clientHeight/vh)||1;
+ $("#plate").innerHTML=layers.length?buildSVG({stage:1,U:1/sc}).svg:"";$("#srcName").textContent=srcName})}
+new ResizeObserver(render).observe($("#stage"));
+
+/* ---------- layer list ---------- */
+function snap(){hist.push({layers:layers.map(l=>({...l,draws:l.draws.slice()})),selId,half:half.slice()});if(hist.length>60)hist.shift();$("#bUndo").disabled=false}
+function undo(){const h=hist.pop();if(!h)return;layers=h.layers;selId=h.selId;half=h.half;$("#bUndo").disabled=!hist.length;list();render();msg("Undone")}
+function list(){const L=layers.slice().reverse();
+ $("#lay").innerHTML=L.map(l=>{const cnt=l.parts.reduce((a,p)=>a+p.n,0)+l.draws.length;
+  return `<li data-id="${l.id}" class="${l.id==selId?"sel":""} ${l.on?"":"off"}"><input type="checkbox" data-a="on" ${l.on?"checked":""} aria-label="Show ${esc(l.name)}">${l.multi?`<span class="multi" title="Several colours"></span>`:l.col?`<input type="color" data-a="col" value="${l.col}" aria-label="Colour of ${esc(l.name)}">`:`<span class="multi" style="background:linear-gradient(135deg,#ddd,#888)" title="Picture"></span>`}<input class="nm" data-a="name" value="${esc(l.name)}" aria-label="Sheet name" title="${cnt} shapes"><span class="li-b"><button type="button" data-a="up" aria-label="Move up" title="Move up">&#9650;</button><button type="button" data-a="down" aria-label="Move down" title="Move down">&#9660;</button><button type="button" data-a="merge" aria-label="Merge into the sheet below" title="Merge into the sheet below">&#8615;</button><button type="button" data-a="del" aria-label="Delete sheet" title="Delete sheet">&#10005;</button></span></li>`}).join("")}
+const byId=id=>layers.find(l=>l.id==id);
+$("#lay").addEventListener("click",e=>{const li=e.target.closest("li");if(!li)return;const id=+li.dataset.id,l=byId(id),i=layers.indexOf(l),a=e.target.dataset.a;
+ if(a=="up"&&i<layers.length-1){snap();layers.splice(i,1);layers.splice(i+1,0,l)}
+ else if(a=="down"&&i>0){snap();layers.splice(i,1);layers.splice(i-1,0,l)}
+ else if(a=="del"){snap();layers.splice(i,1);if(selId==id)selId=(layers[Math.max(0,i-1)]||{}).id;msg("Sheet deleted. Undo brings it back.")}
+ else if(a=="merge"){if(i==0){msg("This is the bottom sheet, there's nothing below to merge into.");return}const b=layers[i-1];snap();layers.splice(i-1,2,merge(b,l));selId=layers[i-1].id;msg(`Merged into ${layers[i-1].name}`)}
+ else if(a=="on"||a=="col"||a=="name")return;
+ else selId=id;
+ list();render()});
+$("#lay").addEventListener("change",e=>{const li=e.target.closest("li");if(!li)return;const l=byId(+li.dataset.id),a=e.target.dataset.a;snap();
+ if(a=="on")l.on=e.target.checked?1:0;
+ if(a=="name")l.name=e.target.value.trim()||"Sheet";
+ if(a=="col"){l.col=e.target.value;if(l.mask)l.url=maskURL(l.mask,l.col,IMG.w,IMG.h)}
+ list();render()});
+$("#lay").addEventListener("input",e=>{if(e.target.dataset.a!="col")return;const l=byId(+e.target.closest("li").dataset.id);if(!l.mask){l.col=e.target.value;render()}});
+function merge(b,t){const m={...b,id:++uid,name:b.name+" + "+t.name,draws:b.draws.concat(t.draws),on:1};
+ if(b.mask&&t.mask&&IMG){const mk=new Uint8Array(b.mask.length);for(let i=0;i<mk.length;i++)mk[i]=b.mask[i]||t.mask[i];m.mask=mk;m.url=maskURL(mk,b.col,IMG.w,IMG.h);m.cnt=(b.cnt||0)+(t.cnt||0);return m}
+ if(b.kind=="img"&&t.kind=="img"){m.url2=t.url}
+ m.parts=b.parts.map(p=>({...p,c:p.c||b.col})).concat(t.parts.map(p=>({...p,c:p.c||t.col})));
+ if(t.kind=="img"&&b.kind!="img"){m.kind="img";m.url=t.url;m.mask=t.mask}
+ m.multi=m.parts.length>1&&new Set(m.parts.map(p=>p.c)).size>1?1:b.multi;if(m.kind=="draw"&&m.parts.length)m.kind="vec";return m}
+$("#bAdd").onclick=()=>{snap();const l={...ideas(),name:"New sheet"};layers.push(l);selId=l.id;list();render()};
+$("#bUndo").onclick=undo;
+
+/* ---------- view controls ---------- */
+const fmtV={rot:v=>v+"°",tilt:v=>Math.round(Math.asin(Math.min(1,v))*180/Math.PI)+"°",gap:v=>(+v).toFixed(2)};
+for(const k of ["rot","tilt","gap"]){const el=$("#"+k);el.value=V[k];$("#o"+k).textContent=fmtV[k](V[k]);el.addEventListener("input",()=>{V[k]=+el.value;$("#o"+k).textContent=fmtV[k](V[k]);saveV();render()})}
+for(const [id,k] of [["cFrames","frames"],["cGuides","guides"],["cNames","names"],["cPaper","paper"]]){const el=$("#"+id);el.checked=!!V[k];el.onchange=()=>{V[k]=el.checked?1:0;saveV();render()}}
+function markShape(){document.querySelectorAll("#shape button").forEach(b=>b.classList.toggle("on",b.dataset.s==V.shape))}
+$("#shape").onclick=e=>{const b=e.target.closest("button");if(!b)return;V.shape=b.dataset.s;saveV();markShape();render()};markShape();
+$("#kcol").addEventListener("input",()=>$("#okcol").textContent=$("#kcol").value);
+$("#kcol").addEventListener("change",()=>{if(!IMG)return;snap();splitImage();list();render()});
+
+/* ---------- drawing ---------- */
+function setDraw(on){if(on){const l=byId(selId);if(!l||!l.on){msg("Pick a visible sheet in the list first.");return}drawing={id:l.id,pts:[],col:$("#dCol").value,w:+$("#dW").value,label:"",temp:1};msg("Click points on the highlighted sheet. Double-click or Enter to finish.",6000)}else drawing=null;
+ $("#bDraw").classList.toggle("on",!!drawing);$("#bDraw").textContent=drawing?"Finish line":"Draw line";$("#stage").classList.toggle("draw",!!drawing);render()}
+function finishDraw(){if(!drawing)return;const d=drawing;if(d.pts.length>=2){const l=byId(d.id);snap();l.draws.push({pts:d.pts,col:d.col,w:d.w,label:$("#dLab").value.trim()});$("#dLab").value="";msg("Line added to "+l.name)}else msg("A line needs at least two points.");setDraw(false);list()}
+$("#bDraw").onclick=()=>drawing?finishDraw():setDraw(true);
+$("#stage").addEventListener("click",e=>{if(!drawing)return;const g=document.getElementById("s"+drawing.id);if(!g)return;const svg=g.ownerSVGElement,pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+ const q=pt.matrixTransform(g.getScreenCTM().inverse());drawing.pts.push([q.x,q.y]);drawing.col=$("#dCol").value;drawing.w=+$("#dW").value;drawing.label=$("#dLab").value.trim();render()});
+$("#stage").addEventListener("dblclick",e=>{if(drawing){e.preventDefault();if(drawing.pts.length>2)drawing.pts.pop();finishDraw()}});
+document.addEventListener("keydown",e=>{if(drawing&&e.key=="Enter"&&e.target.id!="dLab"){e.preventDefault();finishDraw()}else if(drawing&&e.key=="Escape"){setDraw(false);msg("Line cancelled")}
+ else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=="z"&&!/INPUT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();undo()}});
+
+/* ---------- loading ---------- */
+function loadSample(){mapLayers(SAMPLE,"Sample: central Barcelona, © OpenStreetMap contributors");layers[layers.length-1].draws.push({pts:[[-420,300],[-180,80],[0,-30],[170,-200]],col:"#ff5a3c",w:7,label:"Example line"});list();render()}
+$("#bSample").onclick=()=>{loadSample();msg("Sample loaded")};
+$("#fMap").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;msg("Reading "+f.name+"…",0);
+ try{const t=await f.text();const d=/^\s*[{[]/.test(t)?parseGeo(t):parseOSM(t);mapLayers(d,f.name+", © OpenStreetMap contributors");list();render();msg("Loaded "+f.name)}catch(err){msg(err.message||"Couldn't read that file.",7000)}};
+$("#fImg").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;msg("Splitting colours…",0);
+ try{await openImage(f);list();render();msg("Split into colours. Untick any you don't want.")}catch(err){msg(err.message||"Couldn't read that image.",7000)}};
+
+/* ---------- downloads ---------- */
+const svgOut=o=>`<?xml version="1.0" encoding="UTF-8"?>\n`+buildSVG(o).svg;
+function toPng(svg,W,H,scale=2){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));
+ img.onload=()=>{const c=document.createElement("canvas");c.width=Math.round(W*scale);c.height=Math.round(H*scale);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(Error("png")),"image/png")};
+ img.onerror=()=>{URL.revokeObjectURL(u);rej(Error("Couldn't draw the picture."))};img.src=u})}
+async function save(filename,blob){if(!DL){msg("Downloads aren't available in this view. Copy SVG still works.",6000);return}
+ try{await DL.save({filename,data:blob});msg("Saved "+filename)}catch(e){msg(e&&e.message?"Not saved: "+e.message:"Download cancelled.",6000)}}
+const base=()=>slug(srcName.split(",")[0].replace(/\.(osm|xml|geojson|json|png|jpe?g|webp|gif)$/i,""))||"map";
+function needZip(){if(!window.JSZip){msg("The zip tool didn't load. Check your connection and reload.",6000);return false}return true}
+$("#xSvg").onclick=()=>{if(!layers.length)return;save(base()+"-exploded-axo.svg",new Blob([svgOut({W:1600,bg:1})],{type:"image/svg+xml"}))};
+$("#xPng").onclick=async()=>{if(!layers.length)return;msg("Drawing PNG…",0);try{const o=buildSVG({W:1600,bg:1});await save(base()+"-exploded-axo.png",await toPng(o.svg,o.W,o.H,2))}catch(e){msg(e.message,6000)}};
+$("#xCopy").onclick=async()=>{try{await navigator.clipboard.writeText(svgOut({W:1600,bg:1}));msg("SVG copied. Paste it into Illustrator or a text file.")}catch(e){msg("Copy was blocked here.",5000)}};
+function planSVG(l,W=1600){const vw=2*half[0],vh=2*half[1],U=vw/W,H=Math.round(W*vh/vw),R=Math.min(...half);
+ const shp=V.shape=="circle"?`<circle r="${R}"`:`<rect x="${-half[0]}" y="${-half[1]}" width="${vw}" height="${vh}"`;
+ return`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-half[0]} ${-half[1]} ${vw} ${vh}" width="${W}" height="${H}" font-family="Archivo, Arial, sans-serif"><defs><clipPath id="c">${shp}/></clipPath></defs><g id="${slug(l.name)}" clip-path="url(#c)">${planInner(l,U)}</g></svg>`}
+$("#xSep").onclick=async()=>{if(!layers.length||!needZip())return;msg("Making the zip…",0);
+ try{const z=new JSZip(),vis=layers.filter(l=>l.on),all=buildSVG({W:1600,bg:1});z.file("whole-diagram.svg",svgOut({W:1600,bg:1}));z.file("whole-diagram.png",await toPng(all.svg,all.W,all.H,2));
+  for(let i=0;i<vis.length;i++){const l=vis[i],nm=String(i+1).padStart(2,"0")+"-"+slug(l.name),one=buildSVG({W:1600,only:i});
+   z.file("axo-layers/"+nm+".svg",`<?xml version="1.0" encoding="UTF-8"?>\n`+one.svg);z.file("axo-layers-png/"+nm+".png",await toPng(one.svg,one.W,one.H,2));z.file("plan-layers/"+nm+".svg",planSVG(l))}
+  z.file("READ ME.txt","Exploded map layers\n\nwhole-diagram: everything together. Each layer is a named group.\naxo-layers: one file per sheet, all the same size and position, so they line up when stacked in Illustrator or Photoshop.\naxo-layers-png: the same, as transparent PNGs.\nplan-layers: each layer flat, seen from above.\n\nNumber 01 is the bottom sheet.\n"+(srcName.includes("OpenStreetMap")?"Map data © OpenStreetMap contributors, openstreetmap.org/copyright\n":""));
+  await save(base()+"-layers.zip",await z.generateAsync({type:"blob"}))}catch(e){msg(e.message||"Couldn't make the zip.",6000)}};
+
+/* ---------- laser ---------- */
+const BEDS={f1:[115,115],m1:[385,300],s1:[498,319],p2:[600,308]};
+$("#bed").onchange=()=>{$("#custom").hidden=$("#bed").value!="custom"};
+function bedSize(){const v=$("#bed").value;return v=="custom"?[Math.max(20,+$("#bw").value||300),Math.max(20,+$("#bh").value||300)]:BEDS[v]}
+function clipPoly(P,C){let out=P;for(let i=0;i<C.length&&out.length;i++){const a=C[i],b=C[(i+1)%C.length],ex=b[0]-a[0],ey=b[1]-a[1],f=p=>ex*(p[1]-a[1])-ey*(p[0]-a[0]),inp=out;out=[];let S=inp[inp.length-1];
+ for(const E of inp){const fe=f(E),fs=f(S);if(fe>=0){if(fs<0){const t=fs/(fs-fe);out.push([S[0]+(E[0]-S[0])*t,S[1]+(E[1]-S[1])*t])}out.push(E)}else if(fs>=0){const t=fs/(fs-fe);out.push([S[0]+(E[0]-S[0])*t,S[1]+(E[1]-S[1])*t])}S=E}}return out}
+function clipLine(P,C){const out=[];let cur=null;
+ for(let i=1;i<P.length;i++){const p=P[i-1],q=P[i],dx=q[0]-p[0],dy=q[1]-p[1];let t0=0,t1=1,ok=true;
+  for(let j=0;j<C.length;j++){const a=C[j],b=C[(j+1)%C.length],nx=-(b[1]-a[1]),ny=b[0]-a[0],num=nx*(p[0]-a[0])+ny*(p[1]-a[1]),den=nx*dx+ny*dy;
+   if(Math.abs(den)<1e-12){if(num<0){ok=false;break}continue}const t=-num/den;if(den>0)t0=Math.max(t0,t);else t1=Math.min(t1,t);if(t0>t1){ok=false;break}}
+  if(!ok){cur=null;continue}const A=[p[0]+dx*t0,p[1]+dy*t0],B=[p[0]+dx*t1,p[1]+dy*t1];if(cur&&t0===0)cur.push(B);else{cur=[A,B];out.push(cur)}if(t1<1)cur=null}return out}
+function laserSheet(l,bw,bh){const M=Math.max(0,+$("#margin").value||0),circ=V.shape=="circle",R=Math.min(...half),ex=circ?[R,R]:half;
+ const sc=Math.min((bw-2*M)/(2*ex[0]),(bh-2*M)/(2*ex[1])),cx=bw/2,cy=bh/2,X=p=>[cx+p[0]*sc,cy+p[1]*sc];
+ const C=circ?Array.from({length:128},(_,i)=>[R*Math.cos(i/128*2*Math.PI),R*Math.sin(i/128*2*Math.PI)]):[[-half[0],-half[1]],[half[0],-half[1]],[half[0],half[1]],[-half[0],half[1]]];
+ const score=[];
+ for(const p of l.parts)for(const [,k,f] of p.feats||[]){const pts=[];for(let i=0;i<f.length;i+=2)pts.push([f[i],f[i+1]]);
+  if(k=="a"){const c=clipPoly(pts,C);if(c.length>2)score.push({pts:c.map(X),closed:1})}else for(const seg of clipLine(pts,C))score.push({pts:seg.map(X),closed:0})}
+ for(const d of l.draws)for(const seg of clipLine(d.pts,C))score.push({pts:seg.map(X),closed:0});
+ const holes=[];if($("#holes").checked){const ins=6/sc;if(circ){holes.push(X([-(R-ins),0]),X([R-ins,0]))}else{holes.push(X([-half[0]+ins,-half[1]+ins]),X([half[0]-ins,half[1]-ins]))}}
+ const out={sc,cx,cy,R:R*sc,circ,rect:[cx-half[0]*sc,cy-half[1]*sc,2*half[0]*sc,2*half[1]*sc],score,holes,img:l.kind=="img"?l:null};return out}
+function laserSVG(s,bw,bh,name){const f=n=>+n.toFixed(3);let o=`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${bw}mm" height="${bh}mm" viewBox="0 0 ${bw} ${bh}">\n<title>${esc(name)}</title>\n`;
+ if(s.img){const l=s.img,u=l.mask?maskURL(l.mask,"#000000",IMG.w,IMG.h):l.url;o+=`<defs><clipPath id="c">${s.circ?`<circle cx="${f(s.cx)}" cy="${f(s.cy)}" r="${f(s.R)}"/>`:`<rect x="${f(s.rect[0])}" y="${f(s.rect[1])}" width="${f(s.rect[2])}" height="${f(s.rect[3])}"/>`}</clipPath></defs><g id="engrave-picture" clip-path="url(#c)"><image href="${u}" x="${f(s.rect[0])}" y="${f(s.rect[1])}" width="${f(s.rect[2])}" height="${f(s.rect[3])}" preserveAspectRatio="none"/></g>\n`}
+ o+=`<g id="score" fill="none" stroke="#0000ff" stroke-width="0.1">`+s.score.map(p=>`<${p.closed?"polygon":"polyline"} points="${p.pts.map(q=>f(q[0])+","+f(q[1])).join(" ")}"/>`).join("")+`</g>\n`;
+ o+=`<g id="cut" fill="none" stroke="#ff0000" stroke-width="0.1">`+(s.circ?`<circle cx="${f(s.cx)}" cy="${f(s.cy)}" r="${f(s.R)}"/>`:`<rect x="${f(s.rect[0])}" y="${f(s.rect[1])}" width="${f(s.rect[2])}" height="${f(s.rect[3])}"/>`)+s.holes.map(h=>`<circle cx="${f(h[0])}" cy="${f(h[1])}" r="1.5"/>`).join("")+`</g>\n</svg>`;return o}
+function laserDXF(s,bh){const f=n=>(+n).toFixed(3),L=[];const ent=(...a)=>L.push(...a);
+ const poly=(pts,closed,layer,col)=>{ent("0","POLYLINE","8",layer,"62",col,"66","1","70",closed?"1":"0");for(const p of pts)ent("0","VERTEX","8",layer,"10",f(p[0]),"20",f(bh-p[1]),"30","0");ent("0","SEQEND","8",layer)};
+ const circ=(x,y,r)=>ent("0","CIRCLE","8","CUT","62","1","10",f(x),"20",f(bh-y),"30","0","40",f(r));
+ for(const p of s.score)poly(p.pts,p.closed,"SCORE","5");
+ if(s.circ)circ(s.cx,s.cy,s.R);else{const [x,y,w,h]=s.rect;poly([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],1,"CUT","1")}
+ for(const h of s.holes)circ(h[0],h[1],1.5);
+ return["0","SECTION","2","HEADER","9","$INSUNITS","70","4","0","ENDSEC","0","SECTION","2","TABLES","0","TABLE","2","LAYER","70","2","0","LAYER","2","CUT","70","0","62","1","6","CONTINUOUS","0","LAYER","2","SCORE","70","0","62","5","6","CONTINUOUS","0","ENDTAB","0","ENDSEC","0","SECTION","2","ENTITIES",...L,"0","ENDSEC","0","EOF"].join("\n")}
+$("#xLaser").onclick=async()=>{if(!layers.length||!needZip())return;const vis=layers.filter(l=>l.on&&(l.parts.length||l.draws.length||l.kind=="img"));if(!vis.length){msg("Nothing to cut: switch on some sheets.");return}
+ msg("Making laser files…",0);try{const [bw,bh]=bedSize(),z=new JSZip();let note="";
+  vis.forEach((l,i)=>{const nm=String(i+1).padStart(2,"0")+"-"+slug(l.name),s=laserSheet(l,bw,bh);z.file("svg/"+nm+".svg",laserSVG(s,bw,bh,l.name));z.file("dxf/"+nm+".dxf",laserDXF(s,bh));if(s.img)note+=`${nm}: a picture layer, so the DXF has only its outline and holes. Engrave the picture from the SVG.\n`});
+  const s0=laserSheet(vis[0],bw,bh),mpm=1/s0.sc;
+  z.file("READ ME.txt",`Laser files for a ${bw} × ${bh} mm bed, one per layer. 01 is the bottom sheet.\n\nRed (layer CUT) = cut: sheet outline${$("#holes").checked?" and two 3 mm alignment holes in the same place on every sheet":""}.\nBlue (layer SCORE) = score or line engrave.\n\nIn xTool Creative Space: import the SVG, select the red lines and set them to Cut, the blue to Score.\nIn LightBurn: the colours arrive as separate layers already.\n\nScale: ${srcName.includes("OpenStreetMap")?`1 mm on the sheet is about ${mpm.toFixed(2)} m on the ground (about 1:${Math.round(mpm*1000).toLocaleString("en")})`:"fitted to the sheet"}.\n${note}`);
+  await save(base()+"-laser-"+bw+"x"+bh+".zip",await z.generateAsync({type:"blob"}))}catch(e){msg(e.message||"Couldn't make the laser files.",6000)}};
+
+/* ---------- start ---------- */
+loadSample();
+const plainDL={save:async({filename,data})=>{const u=URL.createObjectURL(data),a=document.createElement("a");a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}};
+(async()=>{try{DL=window.claude&&window.claude.use?await window.claude.use("downloads"):plainDL}catch(e){DL=null}
+ $("#dlNote").textContent=DL?"":"Downloads aren't switched on in this view, so the download buttons won't save. Copy SVG still works.";
+ for(const id of ["xSvg","xPng","xSep","xLaser"])$("#"+id).disabled=!DL})();
+}
+</script>
+<script>
+(async()=>{
+ const btn=document.getElementById("appbtn");let d=null;
+ try{d=window.claude&&window.claude.use?await window.claude.use("desktop"):null}catch(e){}
+ if(!d)return;
+ if(d.app&&d.app.dock){try{const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d");
+  g.fillStyle="#ffffff";g.beginPath();g.roundRect?g.roundRect(8,8,240,240,56):g.rect(8,8,240,240);g.fill();
+  const dia=(y,col,stroke)=>{g.beginPath();g.moveTo(128,y-34);g.lineTo(206,y);g.lineTo(128,y+34);g.lineTo(50,y);g.closePath();if(col){g.fillStyle=col;g.fill()}g.lineWidth=5;g.setLineDash(stroke?[]:[10,7]);g.strokeStyle=stroke||"#4a4f55";g.stroke()};
+  dia(176,"#c4c9cc");dia(128,"#f2e35e");dia(80,"#202326","#202326");g.setLineDash([]);
+  g.strokeStyle="#ff5a3c";g.lineWidth=10;g.lineCap="round";g.beginPath();g.moveTo(92,84);g.lineTo(166,72);g.stroke();
+  d.app.dock.setIcon(c.toDataURL("image/png")).catch(()=>{})}catch(e){}return}
+ if(!d.install)return;
+ const offer=st=>{if(st==="opened"||st==="cancelled")return;const open=st==="installed"&&d.install.open;
+  if(open||st==="available"){btn.hidden=false;btn.textContent=open?"Open app":"Install as app";btn.onclick=()=>d.install[open?"open":"request"]().then(offer,()=>{})}else btn.hidden=true};
+ try{offer(await d.install.state())}catch(e){}
+})();
+</script>
+</body>
+</html>
